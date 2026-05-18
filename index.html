@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>かくれんぼ共有サイト</title>
+    <style>
+        body { 
+            font-family: sans-serif; 
+            padding: 20px; 
+            background: #ed7a7a;
+        }
+        h1 { text-align: center; margin-bottom: 5px; }
+        h3 { text-align: center; margin-top: 0; color: #555; }
+        h2 { margin-top: 30px; }
+
+        .card {
+            background: white;
+            border-radius: 10px;
+            padding: 15px;
+            margin-top: 20px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+            animation: fadeIn 0.4s ease;
+        }
+
+        .name-item { 
+            margin: 10px 0; 
+            font-size: 20px; 
+            display: flex;
+            align-items: center;
+        }
+
+        input[type="checkbox"] { 
+            transform: scale(1.5); 
+            margin-right: 12px; 
+        }
+
+        button {
+            padding: 8px 14px;
+            font-size: 14px;
+            border: none;
+            border-radius: 8px;
+            background: #007bff;
+            color: white;
+            margin-top: 6px;
+            margin-right: 4px;
+            cursor: pointer;
+            transition: transform 0.1s ease, box-shadow 0.1s ease, background 0.2s ease;
+        }
+
+        button:hover {
+            box-shadow: 0 2px 6px rgba(193, 12, 12, 0.2);
+        }
+
+        button:active {
+            background: #005fcc;
+            transform: scale(0.96);
+        }
+
+        .small-btn {
+            padding: 4px 8px;
+            font-size: 12px;
+        }
+
+        .oni { color: red; font-weight: bold; }
+        .player { color: #0066cc; }
+
+        /* 建物の色分け（アニメーション付き） */
+        .building-item {
+            margin: 6px 0;
+            padding: 8px;
+            font-size: 16px;
+            border-radius: 6px;
+            transition: background-color 0.4s ease, transform 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .good { background: #cce5ff; transform: scale(1.02); }
+        .bad { background: #ffcccc; transform: scale(1.02); }
+
+        #mapImage {
+            width: 100%;
+            border-radius: 10px;
+            border: 1px solid #ccc;
+        }
+
+        .rule-category-label {
+            font-size: 12px;
+            color: #555;
+            margin-right: 6px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            background: #eee;
+        }
+
+        .rule-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin: 4px 0;
+        }
+
+        .rule-text {
+            flex: 1;
+        }
+
+        .template-buttons button {
+            margin-right: 4px;
+            margin-bottom: 4px;
+        }
+
+        #qrcode {
+            margin-top: 10px;
+        }
+
+        details {
+            margin-top: 8px;
+        }
+        summary {
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .mission-item {
+            margin: 4px 0;
+        }
+
+        .score-box {
+            display: flex;
+            gap: 16px;
+            margin-top: 8px;
+        }
+
+        .score-box span {
+            font-weight: bold;
+        }
+
+        .timer-display {
+            font-size: 24px;
+            font-weight: bold;
+            margin-top: 8px;
+        }
+
+        .pulse {
+            animation: pulse 0.4s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.06); }
+            100% { transform: scale(1); }
+        }
+
+        @media (max-width: 600px) {
+            body { padding: 10px; }
+            .name-item { font-size: 22px; }
+            button { width: auto; }
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+
+    <h1>かくれんぼ共有サイト</h1>
+    <h3 id="subtitle"></h3>
+
+    <!-- 鬼選択 -->
+    <div class="card">
+        <h2>鬼を選ぶ（複数OK）</h2>
+        <div id="oniArea"></div>
+        <button onclick="setOni()">決定</button>
+        <button onclick="randomOni()">ランダムで決める</button>
+
+        <p id="oniDisplay" class="oni">鬼：まだ決まっていません</p>
+    </div>
+
+    <!-- 逃げる人 ＋ ミッション -->
+    <div class="card">
+        <h2>逃げる人 & ミッション</h2>
+        <p id="playerCount"></p>
+        <ul id="playerList"></ul>
+        <button onclick="assignMissions()">ミッションを配る</button>
+        <ul id="missionList"></ul>
+    </div>
+
+    <!-- タイマー -->
+    <div class="card">
+        <h2>タイマー</h2>
+        <label>秒数：<input type="number" id="timerInput" value="60" min="1" style="width:80px;"></label>
+        <button onclick="startTimer()">スタート</button>
+        <button onclick="stopTimer()">ストップ</button>
+        <button onclick="resetTimer()">リセット</button>
+        <div id="timerDisplay" class="timer-display">00:00</div>
+    </div>
+
+    <!-- スコア記録 -->
+    <div class="card">
+        <h2>スコア記録</h2>
+        <div class="score-box">
+            <div>鬼の勝ち：<span id="scoreOni">0</span></div>
+            <div>逃げる人の勝ち：<span id="scoreRunner">0</span></div>
+        </div>
+        <button onclick="addScore('oni')">鬼の勝ち</button>
+        <button onclick="addScore('runner')">逃げる人の勝ち</button>
+        <button onclick="resetScore()">スコアリセット</button>
+    </div>
+
+    <!-- PNGマップ表示 -->
+    <div class="card">
+        <h2>学校マップ</h2>
+        <img src="map.png" id="mapImage">
+    </div>
+
+    <!-- 建物リスト（カテゴリ折りたたみ＋アイコン） -->
+    <div class="card">
+        <h2>建物リスト（色で判断）</h2>
+
+        <details open>
+            <summary>学舎エリア</summary>
+            <div id="buildingArea_academic"></div>
+        </details>
+
+        <details open>
+            <summary>スポーツエリア</summary>
+            <div id="buildingArea_sports"></div>
+        </details>
+
+        <details open>
+            <summary>施設エリア</summary>
+            <div id="buildingArea_facility"></div>
+        </details>
+
+        <button onclick="saveAll()">保存する</button>
+        <button onclick="resetAll()">リセット</button>
+        <button onclick="generateQR()">QRコード生成</button>
+        <p id="saveMessage" style="color: green; font-weight: bold;"></p>
+        <div id="qrcode"></div>
+    </div>
+
+    <!-- ルール -->
+    <div class="card">
+        <h2>ルール・注意事項</h2>
+
+        <div>
+            <select id="ruleCategory">
+                <option value="禁止">禁止</option>
+                <option value="注意">注意</option>
+                <option value="推奨">推奨</option>
+            </select>
+            <input id="ruleInput" type="text" placeholder="例：走らない、危険な場所に行かない">
+            <button onclick="addRule()">追加</button>
+        </div>
+
+        <div class="template-buttons">
+            <p>テンプレート：</p>
+            <button class="small-btn" onclick="addTemplateRule('走らない', '禁止')">走らない</button>
+            <button class="small-btn" onclick="addTemplateRule('危険な場所に行かない', '禁止')">危険な場所に行かない</button>
+            <button class="small-btn" onclick="addTemplateRule('図書館では静かにする', '注意')">図書館では静かにする</button>
+            <button class="small-btn" onclick="addTemplateRule('鬼にタッチされたら正直に申告', '推奨')">正直に申告</button>
+        </div>
+
+        <ul id="ruleList"></ul>
+    </div>
+
+    <script>
+        // ★ ここを毎回自分で変える（第〇回）
+        const ROUND_NUMBER = 1;
+
+        // ★ 名前リスト
+        const names = ["アツシ", "タツキ", "リク","ユヅキ", "コウスケ", "アッキー", "津呂", "ケイジ", "なにわのタイヨウ", "みやじのタイヨウ"];
+
+        // ★ 建物リスト（カテゴリ＋アイコン）
+        const buildingData = {
+            academic: [
+                { name: "1号館", icon: "🏫" },
+                { name: "2号館", icon: "🏫" },
+                { name: "3号館", icon: "🏫" },
+                { name: "4号館", icon: "🏫" },
+                { name: "5号館", icon: "🏫" },
+                { name: "6号館", icon: "🏫" },
+                { name: "7号館", icon: "🏫" },
+                { name: "8号館", icon: "🏫" },
+                { name: "9号館", icon: "🏫" },
+                { name: "実験棟", icon: "🧪" },
+                { name: "HRC棟", icon: "🔬" },
+                { name: "RECホール", icon: "🏢" },
+                { name: "学生交流会館", icon: "🤝" }
+            ],
+            sports: [
+                { name: "体育館", icon: "🏟" },
+                { name: "グラウンド", icon: "🏃‍♂️" },
+                { name: "野球場", icon: "⚾" },
+                { name: "立体テニスコート", icon: "🎾" }
+            ],
+            facility: [
+                { name: "図書館", icon: "📚" },
+                { name: "青雲館", icon: "🏢" },
+                { name: "青志館", icon: "🏢" },
+                { name: "青朋館", icon: "🏢" },
+                { name: "樹心館", icon: "⛩" },
+                { name: "SETA DOME", icon: "🏟" },
+                { name: "課外活動施設", icon: "🎭" }
+            ]
+        };
+
+        // ミッション候補
+        const missions = [
+            "図書館の前でポーズを取る",
+            "体育館の入口まで行く",
+            "青雲館の前でジャンプする",
+            "グラウンドの端まで走る",
+            "SETA DOMEの近くで手を振る",
+            "青志館の前でスクワット3回",
+            "青朋館の前で変顔をする",
+            "樹心館の前で静かに一礼する"
+        ];
+
+        let timerId = null;
+        let timerRemaining = 0;
+
+        // ★ ページ読み込み時
+        window.onload = function() {
+            setupSubtitle();
+            generateOniList();
+            generateBuildingList();
+            loadAll();
+            loadScore();
+        };
+
+        // ★ サブタイトル（日付＋第〇回）
+        function setupSubtitle() {
+            const today = new Date();
+            const dateStr = `${today.getFullYear()}年${today.getMonth()+1}月${today.getDate()}日`;
+            document.getElementById("subtitle").textContent = `${dateStr}　第${ROUND_NUMBER}回`;
+        }
+
+        // ★ 鬼リスト生成
+        function generateOniList() {
+            const area = document.getElementById("oniArea");
+
+            names.forEach(name => {
+                const div = document.createElement("div");
+                div.className = "name-item";
+
+                const checkbox = document.createElement("input");
+                checkbox.type = "checkbox";
+                checkbox.value = name;
+                checkbox.id = "oni_" + name;
+
+                const label = document.createElement("label");
+                label.textContent = name;
+
+                div.appendChild(checkbox);
+                div.appendChild(label);
+                area.appendChild(div);
+            });
+        }
+
+        // ★ 鬼を決定
+        function setOni() {
+            const oniList = getSelectedOni();
+            displayOni(oniList);
+            updatePlayers(oniList);
+        }
+
+        function getSelectedOni() {
+            const checkboxes = document.querySelectorAll("#oniArea input[type='checkbox']");
+            const oniList = [];
+            checkboxes.forEach(cb => {
+                if (cb.checked) oniList.push(cb.value);
+            });
+            return oniList;
+        }
+
+        function displayOni(oniList) {
+            const p = document.getElementById("oniDisplay");
+            p.textContent = "鬼：" + (oniList.length > 0 ? oniList.join(", ") : "まだ決まっていません");
+            p.classList.add("pulse");
+            setTimeout(() => p.classList.remove("pulse"), 300);
+        }
+
+        // ★ 逃げる人更新
+        function updatePlayers(oniList) {
+            const playerList = document.getElementById("playerList");
+            const playerCount = document.getElementById("playerCount");
+
+            playerList.innerHTML = "";
+
+            const runners = names.filter(n => !oniList.includes(n));
+            playerCount.textContent = "逃げる人：" + runners.length + "人";
+
+            runners.forEach(name => {
+                const li = document.createElement("li");
+                li.textContent = name;
+                li.className = "player";
+                playerList.appendChild(li);
+            });
+
+            // ミッション表示もクリア
+            document.getElementById("missionList").innerHTML = "";
+        }
+
+        // ★ ランダム鬼
+        function randomOni() {
+            const count = Math.floor(Math.random() * 3) + 1;
+            const shuffled = [...names].sort(() => Math.random() - 0.5);
+            const oniList = shuffled.slice(0, count);
+
+            names.forEach(name => {
+                document.getElementById("oni_" + name).checked = oniList.includes(name);
+            });
+
+            displayOni(oniList);
+            updatePlayers(oniList);
+        }
+
+        // ★ 建物リスト生成（カテゴリごと）
+        function generateBuildingList() {
+            createBuildingGroup("academic", "buildingArea_academic");
+            createBuildingGroup("sports", "buildingArea_sports");
+            createBuildingGroup("facility", "buildingArea_facility");
+        }
+
+        function createBuildingGroup(key, containerId) {
+            const area = document.getElementById(containerId);
+            buildingData[key].forEach(obj => {
+                const div = document.createElement("div");
+                div.className = "building-item";
+                div.id = "b_" + obj.name;
+                div.innerHTML = `
+                    <span>${obj.icon} ${obj.name}</span>
+                    <span>
+                        <button class="small-btn" onclick="setStatus('${obj.name}', 'good')">使える</button>
+                        <button class="small-btn" onclick="setStatus('${obj.name}', 'bad')">ダメ</button>
+                    </span>
+                `;
+                area.appendChild(div);
+            });
+        }
+
+        // ★ 建物の色変更（保存はしない）
+        function setStatus(name, status) {
+            const div = document.getElementById("b_" + name);
+            if (!div) return;
+            div.classList.remove("good", "bad");
+
+            if (status === "good") div.classList.add("good");
+            else div.classList.add("bad");
+        }
+
+        // ★ ルール追加（入力から）
+        function addRule() {
+            const input = document.getElementById("ruleInput");
+            const category = document.getElementById("ruleCategory").value;
+            const text = input.value.trim();
+            if (text === "") return;
+            addRuleToList(text, category);
+            input.value = "";
+        }
+
+        // ★ テンプレートからルール追加
+        function addTemplateRule(text, category) {
+            addRuleToList(text, category);
+        }
+
+        // ★ ルールをリストに追加（共通）
+        function addRuleToList(text, category) {
+            const ul = document.getElementById("ruleList");
+            const li = document.createElement("li");
+            li.className = "rule-item";
+            li.dataset.category = category;
+
+            const catSpan = document.createElement("span");
+            catSpan.className = "rule-category-label";
+            catSpan.textContent = category;
+
+            const textSpan = document.createElement("span");
+            textSpan.className = "rule-text";
+            textSpan.textContent = text;
+
+            const delBtn = document.createElement("button");
+            delBtn.textContent = "削除";
+            delBtn.className = "small-btn";
+            delBtn.onclick = function() { deleteRule(li); };
+
+            li.appendChild(catSpan);
+            li.appendChild(textSpan);
+            li.appendChild(delBtn);
+            ul.appendChild(li);
+        }
+
+        // ★ ルール削除
+        function deleteRule(li) {
+            li.remove();
+        }
+
+        // ★ ミッション配布
+        function assignMissions() {
+            const missionList = document.getElementById("missionList");
+            missionList.innerHTML = "";
+
+            const oniList = getSelectedOni();
+            const runners = names.filter(n => !oniList.includes(n));
+
+            const shuffledMissions = [...missions].sort(() => Math.random() - 0.5);
+
+            runners.forEach((name, idx) => {
+                const li = document.createElement("li");
+                li.className = "mission-item";
+                const mission = shuffledMissions[idx % shuffledMissions.length];
+                li.textContent = `${name}：${mission}`;
+                missionList.appendChild(li);
+            });
+        }
+
+        // ★ タイマー
+        function startTimer() {
+            const input = document.getElementById("timerInput");
+            if (!timerId) {
+                timerRemaining = Number(input.value) || 0;
+            }
+            if (timerRemaining <= 0) return;
+
+            updateTimerDisplay();
+            if (timerId) clearInterval(timerId);
+            timerId = setInterval(() => {
+                timerRemaining--;
+                updateTimerDisplay();
+                if (timerRemaining <= 0) {
+                    clearInterval(timerId);
+                    timerId = null;
+                    timerRemaining = 0;
+                    alert("タイマー終了！");
+                }
+            }, 1000);
+        }
+
+        function stopTimer() {
+            if (timerId) {
+                clearInterval(timerId);
+                timerId = null;
+            }
+        }
+
+        function resetTimer() {
+            stopTimer();
+            timerRemaining = 0;
+            updateTimerDisplay();
+        }
+
+        function updateTimerDisplay() {
+            const d = document.getElementById("timerDisplay");
+            const m = String(Math.floor(timerRemaining / 60)).padStart(2, "0");
+            const s = String(timerRemaining % 60).padStart(2, "0");
+            d.textContent = `${m}:${s}`;
+            d.classList.add("pulse");
+            setTimeout(() => d.classList.remove("pulse"), 300);
+        }
+
+        // ★ スコア
+        function loadScore() {
+            const oni = Number(localStorage.getItem("score_oni") || "0");
+            const runner = Number(localStorage.getItem("score_runner") || "0");
+            document.getElementById("scoreOni").textContent = oni;
+            document.getElementById("scoreRunner").textContent = runner;
+        }
+
+        function addScore(type) {
+            if (type === "oni") {
+                let v = Number(localStorage.getItem("score_oni") || "0") + 1;
+                localStorage.setItem("score_oni", v);
+            } else {
+                let v = Number(localStorage.getItem("score_runner") || "0") + 1;
+                localStorage.setItem("score_runner", v);
+            }
+            loadScore();
+        }
+
+        function resetScore() {
+            localStorage.setItem("score_oni", "0");
+            localStorage.setItem("score_runner", "0");
+            loadScore();
+        }
+
+        // ★ 保存ボタン
+        function saveAll() {
+            // 建物保存
+            Object.values(buildingData).flat().forEach(obj => {
+                const name = obj.name;
+                const div = document.getElementById("b_" + name);
+                if (!div) return;
+                if (div.classList.contains("good")) {
+                    localStorage.setItem("building_" + name, "good");
+                } else if (div.classList.contains("bad")) {
+                    localStorage.setItem("building_" + name, "bad");
+                } else {
+                    localStorage.removeItem("building_" + name);
+                }
+            });
+
+            // 鬼保存
+            const oniList = getSelectedOni();
+            if (oniList.length > 0) {
+                localStorage.setItem("oni_list", JSON.stringify(oniList));
+            } else {
+                localStorage.removeItem("oni_list");
+            }
+
+            // ルール保存
+            const ruleItems = document.querySelectorAll("#ruleList li");
+            const ruleArray = [];
+            ruleItems.forEach(li => {
+                const text = li.querySelector(".rule-text").textContent;
+                const category = li.dataset.category || "";
+                ruleArray.push({ text, category });
+            });
+            localStorage.setItem("rules", JSON.stringify(ruleArray));
+
+            document.getElementById("saveMessage").textContent = "保存しました！";
+            const card = document.querySelector(".card:last-of-type");
+            card.classList.add("pulse");
+            setTimeout(() => {
+                document.getElementById("saveMessage").textContent = "";
+                card.classList.remove("pulse");
+            }, 800);
+        }
+
+        // ★ 保存データ復元
+        function loadAll() {
+            // 建物
+            Object.values(buildingData).flat().forEach(obj => {
+                const name = obj.name;
+                const saved = localStorage.getItem("building_" + name);
+                const div = document.getElementById("b_" + name);
+                if (!div) return;
+                div.classList.remove("good", "bad");
+                if (saved === "good") div.classList.add("good");
+                if (saved === "bad") div.classList.add("bad");
+            });
+
+            // 鬼
+            let savedOni = [];
+            try {
+                const raw = localStorage.getItem("oni_list");
+                if (raw) savedOni = JSON.parse(raw);
+            } catch (e) {
+                savedOni = [];
+            }
+
+            savedOni.forEach(name => {
+                const cb = document.getElementById("oni_" + name);
+                if (cb) cb.checked = true;
+            });
+
+            displayOni(savedOni);
+            updatePlayers(savedOni);
+
+            // ルール復元
+            const savedRules = JSON.parse(localStorage.getItem("rules") || "[]");
+            const ruleList = document.getElementById("ruleList");
+            ruleList.innerHTML = "";
+            savedRules.forEach(r => {
+                addRuleToList(r.text, r.category || "注意");
+            });
+        }
+
+        // ★ 現在の状態をオブジェクト化（QR用）
+        function getCurrentState() {
+            const state = {};
+
+            // 建物
+            state.buildings = {};
+            Object.values(buildingData).flat().forEach(obj => {
+                const name = obj.name;
+                const div = document.getElementById("b_" + name);
+                let status = "none";
+                if (div.classList.contains("good")) status = "good";
+                else if (div.classList.contains("bad")) status = "bad";
+                state.buildings[name] = status;
+            });
+
+            // 鬼
+            state.oni = getSelectedOni();
+
+            // ルール
+            const ruleItems = document.querySelectorAll("#ruleList li");
+            const ruleArray = [];
+            ruleItems.forEach(li => {
+                const text = li.querySelector(".rule-text").textContent;
+                const category = li.dataset.category || "";
+                ruleArray.push({ text, category });
+            });
+            state.rules = ruleArray;
+
+            // スコア
+            state.score = {
+                oni: Number(localStorage.getItem("score_oni") || "0"),
+                runner: Number(localStorage.getItem("score_runner") || "0")
+            };
+
+            // 回数
+            state.round = ROUND_NUMBER;
+
+            return state;
+        }
+
+        // ★ QRコード生成
+        function generateQR() {
+            const state = getCurrentState();
+            const json = JSON.stringify(state);
+
+            const qrContainer = document.getElementById("qrcode");
+            qrContainer.innerHTML = "";
+
+            new QRCode(qrContainer, {
+                text: json,
+                width: 200,
+                height: 200
+            });
+        }
+
+        // ★ 全リセット
+        function resetAll() {
+            // localStorageクリア（スコアだけ残したければここ調整）
+            Object.values(buildingData).flat().forEach(obj => {
+                localStorage.removeItem("building_" + obj.name);
+            });
+            localStorage.removeItem("oni_list");
+            localStorage.removeItem("rules");
+
+            // 画面側もリセット
+            Object.values(buildingData).flat().forEach(obj => {
+                const div = document.getElementById("b_" + obj.name);
+                if (div) div.classList.remove("good", "bad");
+            });
+
+            document.querySelectorAll("#oniArea input[type='checkbox']").forEach(cb => cb.checked = false);
+            displayOni([]);
+            updatePlayers([]);
+
+            document.getElementById("ruleList").innerHTML = "";
+            document.getElementById("missionList").innerHTML = "";
+            document.getElementById("qrcode").innerHTML = "";
+        }
+    </script>
+
+</body>
+</html>
